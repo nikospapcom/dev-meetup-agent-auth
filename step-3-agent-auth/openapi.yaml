@@ -1,0 +1,342 @@
+openapi: 3.1.0
+info:
+  title: Tasks API (step 3)
+  version: 1.0.0
+  description: |
+    The tasks REST API, plus an MCP server that agents can only reach with an OAuth
+    access token from Clerk, issued after the user signs in and clicks Allow.
+
+    **REST API** (`/api/tasks`) needs one of:
+
+    - **API key** (`apiKey`): create one in the web app (avatar → Manage account → API keys)
+      and send it as `Authorization: Bearer <key>`.
+    - **Browser session** (`session`): Clerk's `__session` cookie from signing in at `/login`.
+
+    **MCP server** (`/mcp`) needs an **OAuth access token** that Clerk issued to an agent
+    (`agentOAuth`). API keys and session cookies are refused there. Every tool runs as the
+    token's user. There are no per-tool permissions yet: a valid token can use every tool
+    (step 4 adds scopes).
+
+    Run with `npm run dev`; the server listens on http://localhost:3003.
+servers:
+  - url: http://localhost:3003
+    description: step-3-agent-auth (npm run dev)
+tags:
+  - name: Tasks
+    description: The signed-in user's tasks. Every call only sees the caller's own tasks.
+  - name: MCP
+    description: The MCP server. JSON-RPC 2.0 over Streamable HTTP (stateless).
+  - name: Discovery
+    description: Public OAuth metadata that tells MCP clients where to log in.
+
+paths:
+  /api/tasks:
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      summary: List tasks
+      security: [{ apiKey: [] }, { session: [] }]
+      parameters:
+        - name: filter
+          in: query
+          required: false
+          schema: { type: string, enum: [all, open, done], default: all }
+      responses:
+        "200":
+          description: The caller's tasks, oldest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Task" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a task
+      security: [{ apiKey: [] }, { session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTask" }
+            example: { title: Order pizza }
+      responses:
+        "201":
+          description: The new task.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "400":
+          description: Missing or blank title.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: title is required }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/tasks/{id}/complete:
+    post:
+      tags: [Tasks]
+      operationId: completeTask
+      summary: Mark a task as done
+      security: [{ apiKey: [] }, { session: [] }]
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: The updated task.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/tasks/{id}:
+    delete:
+      tags: [Tasks]
+      operationId: deleteTask
+      summary: Delete a task
+      security: [{ apiKey: [] }, { session: [] }]
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /mcp:
+    post:
+      tags: [MCP]
+      operationId: mcp
+      summary: Call the MCP server (JSON-RPC)
+      description: |
+        One endpoint for every MCP message. Stateless: no `initialize` call is needed before
+        `tools/list` or `tools/call`. Tool results come back as text content holding JSON.
+        Every tool acts as the user the token belongs to.
+      security: [{ agentOAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/McpAccept"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JsonRpcRequest" }
+            examples:
+              toolsList:
+                summary: List the tools
+                value: { jsonrpc: "2.0", id: 1, method: tools/list }
+              whoami:
+                summary: "whoami: user, client and scopes of this token"
+                value: { jsonrpc: "2.0", id: 2, method: tools/call, params: { name: whoami, arguments: {} } }
+              listTasks:
+                summary: list_tasks
+                value: { jsonrpc: "2.0", id: 3, method: tools/call, params: { name: list_tasks, arguments: { filter: open } } }
+              createTask:
+                summary: create_task
+                value: { jsonrpc: "2.0", id: 4, method: tools/call, params: { name: create_task, arguments: { title: Order pizza } } }
+              completeTask:
+                summary: complete_task
+                value: { jsonrpc: "2.0", id: 5, method: tools/call, params: { name: complete_task, arguments: { id: 1 } } }
+              deleteTask:
+                summary: delete_task
+                value: { jsonrpc: "2.0", id: 6, method: tools/call, params: { name: delete_task, arguments: { id: 1 } } }
+      responses:
+        "200": { $ref: "#/components/responses/McpResult" }
+        "406":
+          description: "The `Accept` header must list both `application/json` and `text/event-stream`."
+        "401": { $ref: "#/components/responses/McpUnauthorized" }
+
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      tags: [Discovery]
+      operationId: protectedResourceMetadata
+      summary: Protected resource metadata (RFC 9728)
+      security: []
+      responses:
+        "200":
+          description: Which authorization server protects `/mcp`, and the scopes it understands (Clerk's identity scopes; step 4 adds its own).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtectedResourceMetadata" }
+              example:
+                resource: http://localhost:3003/mcp
+                authorization_servers: [https://your-instance.clerk.accounts.dev]
+                scopes_supported: [profile, email]
+                bearer_methods_supported: [header]
+
+  /.well-known/oauth-protected-resource:
+    get:
+      tags: [Discovery]
+      operationId: protectedResourceMetadataRoot
+      summary: Protected resource metadata (root alias)
+      security: []
+      responses:
+        "200":
+          description: Same document as `/.well-known/oauth-protected-resource/mcp`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtectedResourceMetadata" }
+
+  /.well-known/oauth-authorization-server:
+    get:
+      tags: [Discovery]
+      operationId: authorizationServerMetadata
+      summary: Clerk's authorization server metadata (proxied, for older clients)
+      security: []
+      responses:
+        "200":
+          description: Clerk's OAuth metadata (RFC 8414), passed through unchanged.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: |
+        A Clerk user API key, created in the web app (avatar → Manage account → API keys).
+        Sent as `Authorization: Bearer <key>`. REST API only.
+    session:
+      type: apiKey
+      in: cookie
+      name: __session
+      description: Clerk's session cookie from signing in at `/login` in the browser.
+    agentOAuth:
+      type: oauth2
+      description: |
+        An OAuth access token from your Clerk instance, the way agents get one.
+        Replace `your-instance.clerk.accounts.dev` with your Clerk Frontend API
+        (it is listed under `authorization_servers` at `/.well-known/oauth-protected-resource/mcp`).
+
+        To get a token in Postman or Insomnia, create an OAuth application in Clerk
+        (OAuth applications → Add; public client, PKCE) with the tool's callback URL as a
+        redirect URI, and use "Authorization Code (With PKCE)". With `CLERK_CHECK_AUDIENCE=true`,
+        also send `resource=http://localhost:3003/mcp` so the token's audience matches.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://your-instance.clerk.accounts.dev/oauth/authorize
+          tokenUrl: https://your-instance.clerk.accounts.dev/oauth/token
+          scopes:
+            openid: Know who you are
+            profile: See your name and picture
+            email: See your email address
+            offline_access: Stay connected (refresh token)
+
+  parameters:
+    TaskId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    McpAccept:
+      name: Accept
+      in: header
+      required: true
+      description: Streamable HTTP requires the client to accept both JSON and server-sent events.
+      schema: { type: string, default: "application/json, text/event-stream" }
+      example: "application/json, text/event-stream"
+
+  schemas:
+    Task:
+      type: object
+      required: [id, title, done, createdAt]
+      properties:
+        id: { type: integer, example: 1 }
+        title: { type: string, example: Order pizza }
+        done: { type: boolean, example: false }
+        createdAt: { type: string, description: "UTC, `YYYY-MM-DD HH:MM:SS`", example: "2026-12-13 09:30:00" }
+    NewTask:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1 }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    ProtectedResourceMetadata:
+      type: object
+      required: [resource, authorization_servers]
+      properties:
+        resource: { type: string, format: uri }
+        authorization_servers: { type: array, items: { type: string, format: uri } }
+        scopes_supported: { type: array, items: { type: string } }
+        bearer_methods_supported: { type: array, items: { type: string } }
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, id, method]
+      properties:
+        jsonrpc: { type: string, const: "2.0" }
+        id: { oneOf: [{ type: integer }, { type: string }] }
+        method: { type: string, enum: [tools/list, tools/call] }
+        params:
+          type: object
+          properties:
+            name: { type: string, enum: [whoami, list_tasks, create_task, complete_task, delete_task] }
+            arguments: { type: object, additionalProperties: true }
+    JsonRpcResponse:
+      type: object
+      required: [jsonrpc, id]
+      properties:
+        jsonrpc: { type: string, const: "2.0" }
+        id: { oneOf: [{ type: integer }, { type: string }] }
+        result:
+          type: object
+          description: "For tools/call: `content` is a list with one text item holding the tool's JSON output."
+          additionalProperties: true
+        error: { $ref: "#/components/schemas/JsonRpcErrorObject" }
+    JsonRpcError:
+      type: object
+      required: [jsonrpc, error, id]
+      properties:
+        jsonrpc: { type: string, const: "2.0" }
+        error: { $ref: "#/components/schemas/JsonRpcErrorObject" }
+        id: { type: ["integer", "string", "null"] }
+    JsonRpcErrorObject:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+
+  responses:
+    Unauthorized:
+      description: No valid session or API key (or the Clerk session is pending, or the key belongs to an organization).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: unauthorized }
+    NotFound:
+      description: No task with that id for this user.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: not found }
+    McpResult:
+      description: |
+        The JSON-RPC response. Depending on `Accept`, the server answers with plain JSON
+        or a one-event `text/event-stream` carrying the same JSON.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/JsonRpcResponse" }
+          example:
+            jsonrpc: "2.0"
+            id: 3
+            result:
+              content: [{ type: text, text: '[{"id":1,"title":"Order pizza","done":false,"createdAt":"2026-12-13 09:30:00"}]' }]
+        text/event-stream:
+          schema: { type: string }
+    McpUnauthorized:
+      description: |
+        No token, or Clerk rejected it (expired, revoked, wrong audience). The challenge points
+        to the metadata that tells the client where to log in.
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+          example: 'Bearer resource_metadata="http://localhost:3003/.well-known/oauth-protected-resource/mcp"'
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/JsonRpcError" }
+          example: { jsonrpc: "2.0", error: { code: -32000, message: Unauthorized }, id: null }

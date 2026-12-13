@@ -1,0 +1,251 @@
+openapi: 3.1.0
+info:
+  title: Tasks API (step 2)
+  version: 1.0.0
+  description: |
+    The tasks REST API, plus an MCP server at `/mcp` with **no auth**.
+
+    **REST API** (`/api/tasks`) needs one of:
+
+    - **API key** (`apiKey`): create one in the web app (avatar → Manage account → API keys)
+      and send it as `Authorization: Bearer <key>`.
+    - **Browser session** (`session`): Clerk's `__session` cookie from signing in at `/login`.
+
+    **MCP server** (`/mcp`): anyone can call it, with no token. It cannot know who is asking,
+    so every call acts as **whoever used the web app last**. That is the problem step 3 fixes.
+
+    Run with `npm run dev`; the server listens on http://localhost:3002.
+servers:
+  - url: http://localhost:3002
+    description: step-2-mcp (npm run dev)
+tags:
+  - name: Tasks
+    description: The signed-in user's tasks. Every call only sees the caller's own tasks.
+  - name: MCP
+    description: The MCP server. JSON-RPC 2.0 over Streamable HTTP (stateless). No auth in this step.
+
+paths:
+  /api/tasks:
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      summary: List tasks
+      security: [{ apiKey: [] }, { session: [] }]
+      parameters:
+        - name: filter
+          in: query
+          required: false
+          schema: { type: string, enum: [all, open, done], default: all }
+      responses:
+        "200":
+          description: The caller's tasks, oldest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Task" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a task
+      security: [{ apiKey: [] }, { session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTask" }
+            example: { title: Order pizza }
+      responses:
+        "201":
+          description: The new task.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "400":
+          description: Missing or blank title.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: title is required }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/tasks/{id}/complete:
+    post:
+      tags: [Tasks]
+      operationId: completeTask
+      summary: Mark a task as done
+      security: [{ apiKey: [] }, { session: [] }]
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: The updated task.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/tasks/{id}:
+    delete:
+      tags: [Tasks]
+      operationId: deleteTask
+      summary: Delete a task
+      security: [{ apiKey: [] }, { session: [] }]
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /mcp:
+    post:
+      tags: [MCP]
+      operationId: mcp
+      summary: Call the MCP server (JSON-RPC)
+      description: |
+        One endpoint for every MCP message. Stateless: no `initialize` call is needed before
+        `tools/list` or `tools/call`. Tool results come back as text content holding JSON.
+
+        **No auth:** every call acts as whoever used the web app last. Sign in and load the
+        tasks page once before calling tools, or they have no user to act as.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/McpAccept"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JsonRpcRequest" }
+            examples:
+              toolsList:
+                summary: List the tools
+                value: { jsonrpc: "2.0", id: 1, method: tools/list }
+              listTasks:
+                summary: list_tasks
+                value: { jsonrpc: "2.0", id: 3, method: tools/call, params: { name: list_tasks, arguments: { filter: open } } }
+              createTask:
+                summary: create_task
+                value: { jsonrpc: "2.0", id: 4, method: tools/call, params: { name: create_task, arguments: { title: Order pizza } } }
+              completeTask:
+                summary: complete_task
+                value: { jsonrpc: "2.0", id: 5, method: tools/call, params: { name: complete_task, arguments: { id: 1 } } }
+              deleteTask:
+                summary: delete_task
+                value: { jsonrpc: "2.0", id: 6, method: tools/call, params: { name: delete_task, arguments: { id: 1 } } }
+      responses:
+        "200": { $ref: "#/components/responses/McpResult" }
+        "406":
+          description: "The `Accept` header must list both `application/json` and `text/event-stream`."
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: |
+        A Clerk user API key, created in the web app (avatar → Manage account → API keys).
+        Sent as `Authorization: Bearer <key>`. REST API only.
+    session:
+      type: apiKey
+      in: cookie
+      name: __session
+      description: Clerk's session cookie from signing in at `/login` in the browser.
+
+  parameters:
+    TaskId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    McpAccept:
+      name: Accept
+      in: header
+      required: true
+      description: Streamable HTTP requires the client to accept both JSON and server-sent events.
+      schema: { type: string, default: "application/json, text/event-stream" }
+      example: "application/json, text/event-stream"
+
+  schemas:
+    Task:
+      type: object
+      required: [id, title, done, createdAt]
+      properties:
+        id: { type: integer, example: 1 }
+        title: { type: string, example: Order pizza }
+        done: { type: boolean, example: false }
+        createdAt: { type: string, description: "UTC, `YYYY-MM-DD HH:MM:SS`", example: "2026-12-13 09:30:00" }
+    NewTask:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1 }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, id, method]
+      properties:
+        jsonrpc: { type: string, const: "2.0" }
+        id: { oneOf: [{ type: integer }, { type: string }] }
+        method: { type: string, enum: [tools/list, tools/call] }
+        params:
+          type: object
+          properties:
+            name: { type: string, enum: [list_tasks, create_task, complete_task, delete_task] }
+            arguments: { type: object, additionalProperties: true }
+    JsonRpcResponse:
+      type: object
+      required: [jsonrpc, id]
+      properties:
+        jsonrpc: { type: string, const: "2.0" }
+        id: { oneOf: [{ type: integer }, { type: string }] }
+        result:
+          type: object
+          description: "For tools/call: `content` is a list with one text item holding the tool's JSON output."
+          additionalProperties: true
+        error: { $ref: "#/components/schemas/JsonRpcErrorObject" }
+    JsonRpcError:
+      type: object
+      required: [jsonrpc, error, id]
+      properties:
+        jsonrpc: { type: string, const: "2.0" }
+        error: { $ref: "#/components/schemas/JsonRpcErrorObject" }
+        id: { type: ["integer", "string", "null"] }
+    JsonRpcErrorObject:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+
+  responses:
+    Unauthorized:
+      description: No valid session or API key (or the Clerk session is pending, or the key belongs to an organization).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: unauthorized }
+    NotFound:
+      description: No task with that id for this user.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: not found }
+    McpResult:
+      description: |
+        The JSON-RPC response. Depending on `Accept`, the server answers with plain JSON
+        or a one-event `text/event-stream` carrying the same JSON.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/JsonRpcResponse" }
+          example:
+            jsonrpc: "2.0"
+            id: 3
+            result:
+              content: [{ type: text, text: '[{"id":1,"title":"Order pizza","done":false,"createdAt":"2026-12-13 09:30:00"}]' }]
+        text/event-stream:
+          schema: { type: string }

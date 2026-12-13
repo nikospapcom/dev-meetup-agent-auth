@@ -1,0 +1,7 @@
+node_modules
+*.db
+*.db-*
+.demo-client.json
+*.log
+.env
+dist

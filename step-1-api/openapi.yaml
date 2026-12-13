@@ -1,0 +1,150 @@
+openapi: 3.1.0
+info:
+  title: Tasks API (step 1)
+  version: 1.0.0
+  description: |
+    The app you already have: a REST API for the signed-in user's tasks.
+
+    **Authentication.** Every `/api/tasks` request needs one of:
+
+    - **API key** (`apiKey`): create one in the web app (avatar → Manage account → API keys)
+      and send it as `Authorization: Bearer <key>`. This is the easy one for Postman and Insomnia.
+    - **Browser session** (`session`): Clerk's `__session` cookie, set when you sign in at `/login`.
+
+    A key acts as the user who created it. Organization API keys are refused (401).
+
+    Run with `npm run dev`; the server listens on http://localhost:3001.
+servers:
+  - url: http://localhost:3001
+    description: step-1-api (npm run dev)
+security:
+  - apiKey: []
+  - session: []
+tags:
+  - name: Tasks
+    description: The signed-in user's tasks. Every call only sees the caller's own tasks.
+
+paths:
+  /api/tasks:
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      summary: List tasks
+      parameters:
+        - name: filter
+          in: query
+          required: false
+          schema: { type: string, enum: [all, open, done], default: all }
+      responses:
+        "200":
+          description: The caller's tasks, oldest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Task" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTask" }
+            example: { title: Order pizza }
+      responses:
+        "201":
+          description: The new task.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "400":
+          description: Missing or blank title.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: title is required }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/tasks/{id}/complete:
+    post:
+      tags: [Tasks]
+      operationId: completeTask
+      summary: Mark a task as done
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: The updated task.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/tasks/{id}:
+    delete:
+      tags: [Tasks]
+      operationId: deleteTask
+      summary: Delete a task
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: |
+        A Clerk user API key, created in the web app (avatar → Manage account → API keys).
+        Sent as `Authorization: Bearer <key>`.
+    session:
+      type: apiKey
+      in: cookie
+      name: __session
+      description: Clerk's session cookie from signing in at `/login` in the browser.
+
+  parameters:
+    TaskId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+
+  schemas:
+    Task:
+      type: object
+      required: [id, title, done, createdAt]
+      properties:
+        id: { type: integer, example: 1 }
+        title: { type: string, example: Order pizza }
+        done: { type: boolean, example: false }
+        createdAt: { type: string, description: "UTC, `YYYY-MM-DD HH:MM:SS`", example: "2026-12-13 09:30:00" }
+    NewTask:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1 }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+  responses:
+    Unauthorized:
+      description: No valid session or API key (or the Clerk session is pending, or the key belongs to an organization).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: unauthorized }
+    NotFound:
+      description: No task with that id for this user.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: not found }

@@ -1,0 +1,210 @@
+/* Tasks: light, quiet UI. Layout ideas from Todoist (task list), Google's
+   OAuth consent screen (consent page) and Fabric/Canva (connected apps). */
+
+:root {
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --ink: #18181b;
+  --ink-2: #3f3f46;
+  --muted: #71717a;
+  --faint: #a1a1aa;
+  --line: #e7e5e4;
+  --line-strong: #d6d3d1;
+  --hover: #f5f5f4;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --ok: #15803d;
+  --ok-soft: #f0fdf4;
+  --warn: #b91c1c;
+  --warn-soft: #fef2f2;
+  --info-soft: #f4f4f5;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgb(24 24 27 / 0.04), 0 8px 24px -12px rgb(24 24 27 / 0.12);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code {
+  font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--info-soft);
+  padding: 2px 6px;
+  border-radius: 6px;
+  word-break: break-all;
+}
+
+/* ── App bar ─────────────────────────────────────────────────────────── */
+.appbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between;
+  height: 56px; padding: 0 20px;
+  background: rgb(255 255 255 / 0.85);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.brand:hover { text-decoration: none; }
+.logo {
+  display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 8px;
+  background: var(--accent); color: #fff;
+}
+.me { display: flex; align-items: center; gap: 12px; }
+.me .email { color: var(--muted); font-size: 14px; }
+
+/* ── Page ────────────────────────────────────────────────────────────── */
+.page { max-width: 720px; margin: 0 auto; padding: 40px 20px 80px; }
+.page-head { margin-bottom: 24px; }
+.page-head h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; margin: 0; }
+.page-head .meta { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; margin-top: 6px; }
+
+.section { margin-top: 40px; }
+.section h2 { font-size: 16px; letter-spacing: -0.01em; margin: 0; }
+.section > p { color: var(--muted); font-size: 14px; margin: 4px 0 14px; }
+
+.group-label {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 600; color: var(--ink-2);
+  padding: 20px 0 6px; border-bottom: 1px solid var(--line);
+}
+.group-label .count { color: var(--faint); font-weight: 500; }
+
+/* ── Task list ───────────────────────────────────────────────────────── */
+.tasks { list-style: none; margin: 0; padding: 0; }
+.task {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 4px; border-bottom: 1px solid var(--line);
+}
+.task .title { flex: 1; }
+.task.done .title { color: var(--faint); text-decoration: line-through; }
+
+.check {
+  flex: none; display: grid; place-items: center;
+  width: 20px; height: 20px; padding: 0;
+  border-radius: 50%; border: 1.5px solid var(--line-strong);
+  background: var(--surface); color: transparent; cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.check:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.check.on { border-color: var(--accent); background: var(--accent); color: #fff; cursor: default; }
+
+.add-task { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.add-task .plus { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--accent); }
+.add-task input {
+  flex: 1; border: 0; outline: 0; background: transparent;
+  font: inherit; color: var(--ink); padding: 4px 0;
+}
+.add-task input::placeholder { color: var(--muted); }
+.add-task button { visibility: hidden; }
+.add-task:focus-within button { visibility: visible; }
+
+.empty { color: var(--muted); font-size: 14px; padding: 24px 4px; text-align: center; }
+
+/* ── Buttons ─────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: inherit; font-size: 14px; font-weight: 500;
+  height: 36px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+  cursor: pointer; transition: background .15s, border-color .15s;
+}
+.btn:hover { background: var(--hover); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.sm { height: 30px; padding: 0 12px; font-size: 13px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.danger { color: var(--warn); }
+.btn.danger:hover { background: var(--warn-soft); border-color: #fecaca; }
+
+/* ── Callouts & errors ───────────────────────────────────────────────── */
+.callout {
+  display: flex; gap: 12px; align-items: flex-start;
+  background: var(--info-soft); border-radius: var(--radius);
+  padding: 14px 16px; font-size: 14px; color: var(--ink-2);
+}
+.callout svg { flex: none; margin-top: 2px; color: var(--muted); }
+.callout p { margin: 0; }
+.callout p + p { margin-top: 6px; }
+.callout.warn { background: var(--warn-soft); color: var(--warn); }
+.callout.warn svg { color: var(--warn); }
+
+.error {
+  margin: 16px 0 0; padding: 10px 14px; border-radius: var(--radius);
+  background: var(--warn-soft); color: var(--warn); font-size: 14px;
+}
+
+/* ── Connected agents (step 4) ───────────────────────────────────────── */
+.apps { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.app-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.app-row + .app-row { border-top: 1px solid var(--line); }
+.app-icon {
+  flex: none; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 9px;
+  background: var(--accent-soft); color: var(--accent); font-weight: 600;
+  text-transform: uppercase;
+}
+.app-row.off .app-icon { background: var(--info-soft); color: var(--faint); }
+.app-body { flex: 1; min-width: 0; }
+.app-name { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); background: var(--info-soft); padding: 2px 8px; border-radius: 999px; }
+
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge.ok { color: var(--ok); background: var(--ok-soft); }
+.badge.off { color: var(--muted); background: var(--info-soft); }
+
+/* ── Login ───────────────────────────────────────────────────────────── */
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 40px 16px; }
+.auth-inner { display: flex; flex-direction: column; align-items: center; gap: 24px; }
+.auth-head { text-align: center; }
+.auth-head .logo { width: 40px; height: 40px; border-radius: 11px; margin: 0 auto 14px; }
+.auth-head h1 { font-size: 22px; letter-spacing: -0.02em; margin: 0; }
+.auth-head p { color: var(--muted); margin: 4px 0 0; }
+
+/* ── Consent (steps 3–4), Google-style two columns ───────────────────── */
+.consent-wrap { min-height: 100vh; display: grid; place-items: center; padding: 40px 16px; }
+.consent {
+  width: 100%; max-width: 880px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: var(--shadow); padding: 40px;
+}
+.consent .who {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 16px;
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 4px; font-size: 13px;
+}
+.consent .who .avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.consent h1 { font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 500; margin: 16px 0 0; }
+.consent h2 { font-size: 16px; font-weight: 500; margin: 0 0 8px; }
+.consent .sub { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+.consent .trust { font-size: 13px; color: var(--muted); margin-top: 20px; }
+.consent .trust h3 { font-size: 14px; color: var(--ink); font-weight: 500; margin: 0 0 6px; }
+.consent .trust p { margin: 0 0 6px; }
+.consent .actions { display: flex; gap: 12px; margin-top: 24px; }
+.consent .actions .btn { flex: 1; height: 40px; }
+
+.perm { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.perm:first-of-type { border-top: 1px solid var(--line); }
+.perm .text { flex: 1; font-size: 14px; }
+.perm small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.perm input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+.perm.locked { cursor: default; }
+.perm .dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--accent); }
+
+@media (max-width: 720px) {
+  .consent { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 24px; }
+  .me .email { display: none; }
+}
